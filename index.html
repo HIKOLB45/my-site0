@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GermanyMetal — Silver Exchange</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-chart-financial@0.1.0/dist/chartjs-chart-financial.min.js"></script>
+<style>
+/* ========== Стиль ========= */
+html, body {margin:0; padding:0; height:100%; font-family: Arial, sans-serif; background:#f8fafc; color:#111;}
+#header {height:60px; background:#fff; display:flex; align-items:center; justify-content:space-between; padding:0 20px; border-bottom:1px solid #cbd5e1; flex-wrap:wrap; box-shadow:0 2px 5px rgba(0,0,0,0.05);}
+#header h1 {margin:0; font-size:22px; color:#1e293b;}
+#controls {display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+#controls select, #controls button {background:#e2e8f0; color:#1e293b; border:none; padding:6px 10px; border-radius:4px; cursor:pointer;}
+#controls select:hover, #controls button:hover {background:#cbd5e1;}
+#price {text-align:center; font-size:28px; margin:10px 0; color:#2563eb;}
+#chart-container {height:calc(100% - 110px); padding:0 10px; position:relative;}
+canvas {background:#fff; border-radius:6px; width:100%; height:100%;}
+@media(max-width:768px){#header h1{font-size:18px;} #price{font-size:22px;}}
+#panel {position:absolute; top:70px; right:20px; background:#e2e8f0; color:#1e293b; padding:10px; border-radius:6px; z-index:10; width:160px; box-shadow:0 2px 10px rgba(0,0,0,0.1);}
+#panel button{margin-top:5px; width:100%; background:#cbd5e1; cursor:pointer; border:none; padding:6px; border-radius:4px;}
+#panel button:hover{background:#94a3b8; color:#fff;}
+#order-history {margin-top:10px; font-size:12px; max-height:120px; overflow-y:auto;}
+#order-history div{border-bottom:1px solid #94a3b8; padding:2px 0;}
+#theme-switch {position:absolute; bottom:20px; right:20px; background:#2563eb; color:#fff; border:none; padding:8px 12px; border-radius:6px; cursor:pointer;}
+#theme-switch:hover{background:#1e40af;}
+</style>
+</head>
+<body>
+
+<div id="header">
+  <h1>GermanyMetal — Silver Exchange</h1>
+  <div id="controls">
+    <button onclick="switchToLine()">Лінія</button>
+    <button onclick="switchToCandle()">Свічки</button>
+    <select id="timeframe" onchange="changeTimeframe()">
+      <option value="1D">1 день</option>
+      <option value="3D">3 дні</option>
+      <option value="1W">1 тиждень</option>
+      <option value="1M">1 місяць</option>
+      <option value="1Y">1 рік</option>
+      <option value="3Y" selected>3 роки</option>
+    </select>
+    <select id="lang" onchange="changeLanguage()">
+      <option value="uk" selected>Українська</option>
+      <option value="en">English</option>
+    </select>
+  </div>
+</div>
+
+<div id="price">135.00 USD / oz</div>
+
+<div id="chart-container">
+  <canvas id="chart"></canvas>
+</div>
+
+<div id="panel">
+  <div><strong>Індикатори</strong></div>
+  <button onclick="toggleRSI()">RSI</button>
+  <button onclick="toggleMACD()">MACD</button>
+  <button onclick="toggleEMA()">EMA</button>
+  <div><strong>Торгівля</strong></div>
+  <button onclick="buy()">Buy</button>
+  <button onclick="sell()">Sell</button>
+  <div id="order-history"><strong>Історія ордерів</strong></div>
+</div>
+
+<button id="theme-switch" onclick="switchTheme()">Перемкнути тему</button>
+
+<script>
+// ================= Дані =================
+let chartType='line', timeframe='3Y', lang='uk', currentPrice=135;
+let historicalData=[], labels=[];
+let showRSI=false, showMACD=false, showEMA=false;
+let orders=[];
+
+// Генерація історичних даних
+function generateHistoricalData(days){
+  let data=[], lbls=[], price=currentPrice;
+  for(let i=0;i<days;i++){
+    const date=new Date(); date.setDate(date.getDate()-(days-i));
+    lbls.push(date.toISOString().split('T')[0]);
+    const change=(Math.random()-0.5)*0.5;
+    price=Math.min(140, Math.max(120, price+change));
+    data.push(price);
+  }
+  return {data, labels:lbls};
+}
+({data:historicalData, labels}=generateHistoricalData(1000));
+
+// ================= Ініціалізація графіка =================
+let ctx=document.getElementById('chart').getContext('2d');
+let chart = new Chart(ctx,{
+  type:'line',
+  data:{labels, datasets:[{label:'Silver Price',data:historicalData,borderColor:'#2563eb',backgroundColor:'rgba(37,99,235,0.2)',fill:true,tension:0.2}]},
+  options:{
+    responsive:true,
+    interaction:{mode:'index',intersect:false},
+    plugins:{legend:{display:false},tooltip:{enabled:true}},
+    scales:{x:{ticks:{color:'#1e293b'}},y:{ticks:{color:'#1e293b'}}}
+  }
+});
+
+// ================= Лінія / Свічки =================
+function switchToLine(){
+  chart.destroy(); chartType='line';
+  chart = new Chart(ctx,{
+    type:'line',
+    data:{labels,datasets:[{label:'Silver Price',data:historicalData,borderColor:'#2563eb',backgroundColor:'rgba(37,99,235,0.2)',fill:true,tension:0.2}]},
+    options:{responsive:true,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#1e293b'}},y:{ticks:{color:'#1e293b'}}}}
+  });
+}
+
+function switchToCandle(){
+  const candleData = historicalData.map((p,i)=>{
+    const open=p+(Math.random()-0.5), close=p+(Math.random()-0.5);
+    const high=Math.max(open,close)+Math.random(), low=Math.min(open,close)-Math.random();
+    return {x:labels[i],o:open,h:high,l:low,c:close};
+  });
+  chart.destroy(); chartType='candlestick';
+  chart = new Chart(ctx,{
+    type:'candlestick',
+    data:{datasets:[{label:'Silver Price',data:candleData}]},
+    options:{responsive:true,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#1e293b'}},y:{ticks:{color:'#1e293b'}}}}
+  });
+}
+
+// ================= Таймфрейми =================
+function changeTimeframe(){
+  timeframe=document.getElementById('timeframe').value;
+  let days=30;
+  if(timeframe==='1D') days=1;
+  else if(timeframe==='3D') days=3;
+  else if(timeframe==='1W') days=7;
+  else if(timeframe==='1M') days=30;
+  else if(timeframe==='1Y') days=365;
+  else if(timeframe==='3Y') days=1000;
+  ({data:historicalData, labels}=generateHistoricalData(days));
+  if(chartType==='line') switchToLine(); else switchToCandle();
+}
+
+// ================= Мова =================
+function changeLanguage(){
+  lang=document.getElementById('lang').value;
+}
+
+// ================= Плавне оновлення ціни =================
+function updatePrice(){
+  const change=(Math.random()-0.5)*0.5;
+  currentPrice=Math.min(140, Math.max(120, currentPrice+change));
+  document.getElementById('price').textContent=currentPrice.toFixed(2)+' USD / oz';
+  historicalData.push(currentPrice); labels.push(new Date().toISOString().split('T')[0]);
+  if(historicalData.length>1000){historicalData.shift(); labels.shift();}
+  if(chartType==='line'){chart.data.labels=labels; chart.data.datasets[0].data=historicalData; chart.update();}
+}
+setInterval(updatePrice,3000);
+
+// ================= Індикатори =================
+function toggleRSI(){showRSI=!showRSI; alert('RSI '+(showRSI?'включено':'вимкнено'));}
+function toggleMACD(){showMACD=!showMACD; alert('MACD '+(showMACD?'включено':'вимкнено'));}
+function toggleEMA(){showEMA=!showEMA; alert('EMA '+(showEMA?'включено':'вимкнено'));}
+function buy(){orders.push(`Buy @ ${currentPrice.toFixed(2)} USD`); updateOrderHistory();}
+function sell(){orders.push(`Sell @ ${currentPrice.toFixed(2)} USD`); updateOrderHistory();}
+function updateOrderHistory(){let html=''; orders.slice(-10).reverse().forEach(o=>{html+='<div>'+o+'</div>';}); document.getElementById('order-history').innerHTML='<strong>Історія ордерів</strong>'+html;}
+
+// ================= Тема =================
+let darkMode=false;
+function switchTheme(){
+  darkMode=!darkMode;
+  if(darkMode){
+    document.body.style.background='#0f172a'; document.body.style.color='#e5e7eb';
+    document.querySelectorAll('canvas').forEach(c=>c.style.background='#020617');
+    document.querySelectorAll('#header, #panel, #controls select, #controls button').forEach(el=>el.style.background='#1e293b');
+    document.querySelectorAll('#controls select, #controls button').forEach(el=>el.style.color='#e5e7eb');
+  } else location.reload(); // простий спосіб повернути світлу тему
+}
+</script>
+</body>
+</html>
